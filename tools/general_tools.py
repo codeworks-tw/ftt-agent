@@ -1,6 +1,6 @@
 from datetime import date
 
-from tools.tool_decorator import tool
+from .tool_decorator import tool
 
 
 class GeneralTools:

@@ -1,34 +1,33 @@
-from datetime import datetime
-
 import redis.asyncio as redis
+from redis.asyncio.connection import ConnectionPool
 
+from config import config
 from models import ConversationMessage
 
 
 class RedisConversationStorage:
-    def __init__(self, redis_url: str = "redis://:Hg@redis@localhost:6379"):
-        self.redis = redis.from_url(redis_url)
+    def __init__(self, pool: ConnectionPool):
+        """
+        Use an existing Redis connection pool.
+        """
+        self.redis = redis.Redis(connection_pool=pool)
 
     def _get_messages_key(self, conversation_id: str) -> str:
         return f"conv:{conversation_id}:messages"
 
     async def test_connection(self) -> bool:
-        return await self.redis.ping()
+        try:
+            return await self.redis.ping()
+        except Exception as e:
+            print(f"Redis connection test failed: {e}")
+            return False
 
     async def create_conversation(self, conversation_id: str) -> bool:
         """Create a new conversation with initial system message"""
         try:
-            # Create initial system message
-            system_message = ConversationMessage(
-                role="system", content=f"Conversation started at {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", tool_calls=None
-            )
-
-            # Store initial message
+            system_message = ConversationMessage(role="system", content="Conversation started", tool_calls=None)
             await self.redis.rpush(self._get_messages_key(conversation_id), system_message.json())
-
-            # Set TTL for the conversation
-            await self.redis.expire(self._get_messages_key(conversation_id), 86400 * 1)  # 7 days
-
+            await self.redis.expire(self._get_messages_key(conversation_id), 86400 * 7)
             return True
         except Exception as e:
             print(f"Error creating conversation: {e}")
@@ -37,23 +36,17 @@ class RedisConversationStorage:
     async def add_message(self, conversation_id: str, message: ConversationMessage) -> bool:
         """Add a message to conversation"""
         try:
-            # Add message to list
-            message_data = message.model_dump_json()
-            await self.redis.rpush(self._get_messages_key(conversation_id), message_data)
-
-            # Refresh TTL
-            await self.redis.expire(self._get_messages_key(conversation_id), 86400 * 1)
-
+            await self.redis.rpush(self._get_messages_key(conversation_id), message.json())
+            await self.redis.expire(self._get_messages_key(conversation_id), 86400 * 7)
             return True
         except Exception as e:
             print(f"Error adding message: {e}")
             return False
 
     async def get_messages(self, conversation_id: str, limit: int = 100) -> list[ConversationMessage]:
-        """Get conversation messages (most recent first)"""
+        """Get conversation messages in chronological order"""
         try:
             messages_data = await self.redis.lrange(self._get_messages_key(conversation_id), 0, limit - 1)
-
             messages = []
             for msg_data in messages_data:
                 try:
@@ -61,8 +54,6 @@ class RedisConversationStorage:
                     messages.append(msg)
                 except Exception as e:
                     print(f"Error parsing message: {e}")
-                    continue
-
             return messages
         except Exception as e:
             print(f"Error getting messages: {e}")
@@ -86,4 +77,17 @@ class RedisConversationStorage:
             return False
 
 
-redis_conversation_storage = RedisConversationStorage()
+def create_connection_pool() -> ConnectionPool:
+    return ConnectionPool.from_url(
+        config.REDIS_URL,
+        max_connections=20,
+        retry_on_timeout=True,
+        decode_responses=True,
+        health_check_interval=30,
+    )
+# Create dependency function for conversation storage
+def get_redis_storage():
+    from main import redis_connection_pool
+    if not redis_connection_pool:
+        raise RuntimeError("Redis connection pool not initialized")
+    return RedisConversationStorage(redis_connection_pool)

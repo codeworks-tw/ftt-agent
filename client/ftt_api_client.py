@@ -9,11 +9,13 @@ from urllib.parse import urljoin
 
 import httpx
 
+from config import config
+
 
 class FTTAPIClient:
     """Simple client for FTT API endpoints"""
 
-    def __init__(self, base_url: str = "https://ftt-dev.codeworkstw.com", auth_token: Optional[str] = None):
+    def __init__(self, base_url: str = config.FTT_API_URL, auth_token: Optional[str] = None):
         """
         Initialize the FTT API client
 

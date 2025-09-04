@@ -5,8 +5,9 @@ Simple FTT Tools for token verification and building facilities
 
 from typing import Any
 
-from tools.ftt_api_client import ftt_api_client
-from tools.tool_decorator import tool
+from client.ftt_api_client import ftt_api_client
+
+from .tool_decorator import tool
 
 
 class FTTTools:
@@ -27,18 +28,12 @@ class FTTTools:
         try:
             verification_result = await ftt_api_client.verify_token(token)
             ftt_api_client.set_auth_token(token)
-            return {
-                "valid": True,
-                "user_info": verification_result,
-                "message": "Token verified successfully"
-            }
+
+            return {"valid": True, "user_info": verification_result, "message": "Token verified successfully"}
 
         except Exception as e:
             print(f"Error verifying token: {e}")
-            return {
-                "valid": False,
-                "error": f"Token verification failed: {str(e)}"
-            }
+            return {"valid": False, "error": f"Token verification failed: {str(e)}"}
 
     @staticmethod
     @tool
@@ -54,8 +49,7 @@ class FTTTools:
         """
 
         try:
-            facilities_data = await ftt_api_client.get_building_facilities(
-                building_id)
+            facilities_data = await ftt_api_client.get_building_facilities(building_id)
             return {
                 "success": True,
                 "building_id": building_id,
@@ -72,14 +66,12 @@ class FTTTools:
             }
 
     @staticmethod
-    async def check_building_facility_dailybooking(
-            building_id: str, facility_id: str, date: str) -> dict[str, Any]:
+    async def check_building_facility_dailybooking(building_id: str, facility_id: str, date: str) -> dict[str, Any]:
         """
         Check if a building facility is booked on a specific date.
         """
         try:
-            daily_booking_data = await ftt_api_client.check_building_facility_dailybooking(
-                building_id, facility_id, date)
+            daily_booking_data = await ftt_api_client.check_building_facility_dailybooking(building_id, facility_id, date)
             return {
                 "success": True,
                 "building_id": building_id,
@@ -98,13 +90,12 @@ class FTTTools:
 
     @staticmethod
     @tool
-    async def add_or_remove_facility_booking(user_id: str, building_id: str,
-                                             facility_id: str, house_id: str,
-                                             time_slots: list[str],
-                                             operation: str) -> dict[str, Any]:
+    async def add_or_remove_facility_booking(
+        user_id: str, building_id: str, facility_id: str, house_id: str, time_slots: list[str], operation: str
+    ) -> dict[str, Any]:
         """
         Add or remove a facility booking
-        
+
         Args:
             user_id (str): The user ID
             building_id (str): The building ID
@@ -118,16 +109,15 @@ class FTTTools:
         """
         try:
             add_or_remove_facility_booking_data = await ftt_api_client.add_or_remove_facility_booking(
-                building_id, facility_id, user_id, house_id, time_slots,
-                operation)
+                building_id, facility_id, user_id, house_id, time_slots, operation
+            )
             return {
                 "success": True,
                 "user_id": user_id,
                 "building_id": building_id,
                 "facility_id": facility_id,
                 "time_slots": time_slots,
-                "add_or_remove_facility_booking":
-                add_or_remove_facility_booking_data,
+                "add_or_remove_facility_booking": add_or_remove_facility_booking_data,
                 "message": "Facility booking added or removed successfully",
             }
         except Exception as e:

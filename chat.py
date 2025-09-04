@@ -4,9 +4,10 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from config import ollama_config
-from conversation_storage import redis_conversation_storage
+from config import config, ollama_config
+from conversation_storage import RedisConversationStorage, get_redis_storage
 from models import ChatRequest, ConversationMessage
+from prompts import SYSTEM_PROMPT
 from tools.ftt_tools import FTTTools
 from tools.tools import tool_registry
 
@@ -59,50 +60,41 @@ async def verify_auth(request: Request) -> dict[str, Any]:
 
 
 @chat_router.post("/chat")
-async def chat(chat_request: ChatRequest, _: Request, auth: dict[str, Any] = Depends(verify_auth)):
+async def chat(
+    chat_request: ChatRequest,
+    _: Request,
+    auth: dict[str, Any] = Depends(verify_auth),
+    conversation_storage: RedisConversationStorage = Depends(get_redis_storage),
+):
     conversation_id = chat_request.conversation_id
     messages: list[ConversationMessage] = [
         ConversationMessage(
             role="system",
-            content="""
-            Solve user requests step by step. Keep answers brief. Ignore unrelated questions. Search the user’s message for missing info; if not found, ask. Use functions instead of asking when possible. Reply in Traditional Chinese only if the user uses it. Use natural date expressions, not YYYY-MM-DD. Think in English if helpful, reply in Chinese. For facility tables, show only name and fee, and do not display ID information.
-            
-            Example: Update facility booking
-
-            1. Check facility list to check if the facility exists
-            3. Collect booking date
-            4. Collect time slot and duration
-            5. Show all booking information to user and ask them to confirm booking, do not book directly
-                5.1 The unit of time slot is 30 minutes, for example, 
-                    if user wants to book from 10:00 to 10:30, the time slot is YYYY-MM-DD 10:00 (only one time slot), 
-                    if user wants to book from 10:00 to 11:00, the time slot is YYYY-MM-DD 10:00 and YYYY-MM-DD 10:30 (two time slots)
-                    do the same calculation for all time periods.
-                5.2 do not display 5.1 to user, this is for tool calling.
-            6. Output booking result
-            """,
+            content=SYSTEM_PROMPT,
         ),
         ConversationMessage(
             role="system",
             content=f"user_id(account_id): {auth.get('user_id')}",
         ),
     ]
+
     # Load existing conversation or create new one
-    if conversation_id and await redis_conversation_storage.conversation_exists(conversation_id):
+    if conversation_id and await conversation_storage.conversation_exists(conversation_id):
         # Load existing messages
-        existing_messages = await redis_conversation_storage.get_messages(conversation_id)
+        existing_messages = await conversation_storage.get_messages(conversation_id)
 
         messages.extend(existing_messages)
     else:
         # Create new conversation
         if not conversation_id:
             conversation_id = str(uuid4())
-        await redis_conversation_storage.create_conversation(conversation_id)
+        await conversation_storage.create_conversation(conversation_id)
 
     # Add user messages from request
     for msg in chat_request.messages:
         messages.append(msg)
         # Store user message in conversation history
-        await redis_conversation_storage.add_message(conversation_id, msg)
+        await conversation_storage.add_message(conversation_id, msg)
 
     async def stream():
         async def stream_turn(curr_messages: list, turn: int = 1, max_turns: int = 10):
@@ -117,7 +109,7 @@ async def chat(chat_request: ChatRequest, _: Request, auth: dict[str, Any] = Dep
             full_response_content = ""
 
             response_stream = ollama_config.client.chat(
-                model="gpt-oss:20b",
+                model=config.OLLAMA_MODEL,
                 messages=curr_messages,
                 think=True,
                 tools=tool_registry.get_tools(),
@@ -171,8 +163,8 @@ async def chat(chat_request: ChatRequest, _: Request, auth: dict[str, Any] = Dep
                     curr_messages.append(tool_message)
 
                     # Store messages in conversation history
-                    # await redis_conversation_storage.add_message(conversation_id, assistant_message)
-                    await redis_conversation_storage.add_message(conversation_id, tool_message)
+                    # await conversation_storage.add_message(conversation_id, assistant_message)
+                    await conversation_storage.add_message(conversation_id, tool_message)
 
                     # Recurse with same function for the follow-up turn
                     async for event in stream_turn(curr_messages, turn=turn + 1, max_turns=max_turns):
@@ -188,7 +180,7 @@ async def chat(chat_request: ChatRequest, _: Request, auth: dict[str, Any] = Dep
                         content=full_response_content,
                         tool_calls=None,
                     )
-                    await redis_conversation_storage.add_message(conversation_id, assistant_message)
+                    await conversation_storage.add_message(conversation_id, assistant_message)
 
         # Send conversation_id to client
         yield f"event:conversation_id\ndata:{conversation_id}\n\n"

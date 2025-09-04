@@ -6,8 +6,8 @@ Tools module for defining and managing available tools
 import asyncio
 import inspect
 
-from tools.ftt_tools import FTTTools
-from tools.general_tools import GeneralTools
+from .ftt_tools import FTTTools
+from .general_tools import GeneralTools
 
 
 class ToolRegistry:
@@ -32,43 +32,14 @@ class ToolRegistry:
         Args:
             tool_class: The class containing tool methods
         """
-        for method_name, method in inspect.getmembers(tool_class,
-                                                      inspect.isfunction):
+        for method_name, method in inspect.getmembers(tool_class, inspect.isfunction):
             # Only register methods that have the @tool decorator
             if hasattr(method, "_is_tool") and method._is_tool:
-                self.register_tool(method_name, method)
-
-    def register_tool(self, tool_name: str, tool_function: callable):
-        """
-        Register a tool function
-
-        Args:
-            tool_function: The function to register as a tool
-            tool_name: Optional custom name for the tool (defaults to function name)
-        """
-        if tool_name is None:
-            tool_name = tool_function.__name__
-
-        self.tools[tool_name] = tool_function
-        print(f"Registered tool: {tool_name}")
-
-    def register_tools_batch(self, tools_dict: dict[str, callable]):
-        """
-        Register multiple tools at once
-
-        Args:
-            tools_dict: Dictionary mapping tool names to functions
-        """
-        for tool_name, tool_function in tools_dict.items():
-            self.register_tool(tool_function, tool_name)
+                self.tools[method_name] = method
 
     def get_tools(self) -> list[callable]:
         """Get list of registered tools"""
         return list(self.tools.values())
-
-    def get_tool_names(self) -> list[str]:
-        """Get list of registered tool names"""
-        return list(self.tools.keys())
 
     def has_tool(self, tool_name: str) -> bool:
         """Check if a tool is registered"""
@@ -104,9 +75,7 @@ class ToolRegistry:
                     try:
                         validated_args[param_name] = param.annotation(value)
                     except (ValueError, TypeError):
-                        raise ValueError(
-                            f"Invalid argument type for {param_name}: expected {param.annotation.__name__}"
-                        )
+                        raise ValueError(f"Invalid argument type for {param_name}: expected {param.annotation.__name__}")
                 else:
                     validated_args[param_name] = value
             elif param.default == inspect.Parameter.empty:
@@ -145,9 +114,7 @@ class ToolRegistry:
                     try:
                         validated_args[param_name] = param.annotation(value)
                     except (ValueError, TypeError):
-                        raise ValueError(
-                            f"Invalid argument type for {param_name}: expected {param.annotation.__name__}"
-                        )
+                        raise ValueError(f"Invalid argument type for {param_name}: expected {param.annotation.__name__}")
                 else:
                     validated_args[param_name] = value
             elif param.default == inspect.Parameter.empty:
@@ -160,24 +127,10 @@ class ToolRegistry:
         else:
             # Execute sync tool in a thread pool to avoid blocking
             import concurrent.futures
+
             loop = asyncio.get_event_loop()
             with concurrent.futures.ThreadPoolExecutor() as executor:
-                return await loop.run_in_executor(executor, tool_function,
-                                                  **validated_args)
+                return await loop.run_in_executor(executor, tool_function, **validated_args)
 
-    def list_tools(self) -> dict[str, str]:
-        """
-        list all registered tools with their descriptions
-
-        Returns:
-            Dictionary mapping tool names to their docstrings
-        """
-        tool_info = {}
-        for tool_name, tool_function in self.tools.items():
-            doc = tool_function.__doc__ or "No description available"
-            # Extract first line of docstring
-            description = doc.strip().split("\n")[0]
-            tool_info[tool_name] = description
-        return tool_info
 
 tool_registry = ToolRegistry()
