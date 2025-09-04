@@ -1,138 +1,107 @@
 # FTT Agent
 
-A Python agent that connects to a local Ollama instance for AI interactions.
+A FastAPI-based AI agent that orchestrates user conversations with local LLMs (Ollama) and manages persistent chat history in Redis.
 
-## 🚀 Quick Start
+## Prerequisites
 
-### Prerequisites
+- **Python 3.11+**
+- **Ollama** - Local LLM server
+- **Redis** - Database for conversation storage
+- **uv** - Fast Python package installer and resolver
 
-- Python 3.11+
-- [uv](https://github.com/astral-sh/uv) package manager
-- Local Ollama instance running at `http://192.168.68.121:11434`
+## Installation
 
-### Setup
+### Install uv
 
-1. **Clone and navigate to the project:**
+
+```bash
+# Or using pip
+pip install uv
+```
+
+## Setup
+
+1. **Ensure ollama and redis service are ready**
+
+2. **Clone and setup the project**
    ```bash
    cd ftt-agent
-   ```
-
-2. **Create virtual environment and install dependencies:**
-   ```bash
-   uv venv
-   source .venv/Scripts/activate  # On Windows (Git Bash)
-   # or
-   .venv\Scripts\activate         # On Windows (Command Prompt)
+   
+   # Install dependencies
    uv sync
+   
+   # Run the application
+   uv run uvicorn main:app --host 127.0.0.1 --port 8080
    ```
 
-3. **Test the connection:**
-   ```bash
-   python test_connection.py
-   ```
+## Usage
 
-## 📁 Project Structure
+### Chat API
 
-```
-ftt-agent/
-├── .venv/                 # Virtual environment
-├── config.py             # Ollama configuration
-├── main.py               # Main application with tools
-├── simple_chat.py        # Simple chat example
-├── direct_chat.py        # Direct client chat example
-├── test_connection.py    # Connection test script
-├── pyproject.toml        # Project dependencies
-└── README.md            # This file
-```
+**Endpoint:** `POST /chat`
 
-## 🔧 Configuration
+**Headers:**
+Authorization: Bearer <your-token>
+Content-Type: application/json
+Accept: text/event-stream
 
-The Ollama connection is configured in `config.py`:
 
-```python
-DEFAULT_OLLAMA_HOST = "http://192.168.68.121:11434"
+**Request Body:**
+```json
+{
+  "conversation_id": "optional-existing-id",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Book a facility"
+    }
+  ]
+}
 ```
 
-To change the host, modify the `DEFAULT_OLLAMA_HOST` variable in `config.py`.
+**Response:** Server-Sent Events (SSE) stream with:
+- `conversation_id` - New or existing conversation ID
+- `message` - Assistant responses
+- `tool_call` - Function calls (if any)
+- `tool_result` - Function results
+- `done` - Stream completion
 
-## 🤖 Available Models
+## Docker
 
-Your Ollama instance has the following models available:
-- `gpt-oss:20b`
-- `llama3.1:latest`
-- `deepseek-coder-v2:16b`
-- `qwen2.5-coder:1.5b`
-- `nomic-embed-text:latest`
-- `codellama:7B`
-- `gemma3:latest`
-- `deepseek-r1:latest`
-- `mistral:7B`
-
-## 📝 Usage Examples
-
-### 1. Test Connection
 ```bash
-python test_connection.py
+# Build and run
+docker build -t ftt-agent .
+docker run -p 8080:8080 ftt-agent
 ```
 
-### 2. Simple Chat
-```bash
-python simple_chat.py
+## Configuration
+
+Environment variables (optional):
+- `REDIS_URL` - Redis connection string
+- `OLLAMA_URL` - Ollama server url
+- `OLLAMA_MODEL` - LLM model name
+- `FTT_URL` - FTT service url for token verification and facility booking API integration
+
+## Architecture
+
+```
+┌─────────────┐    ┌──────────────┐    ┌─────────────┐
+│     UI      │----│  FTT Agent   │----│   Ollama    │
+│             │    │              │    │    (LLM)    │
+└─────────────┘    └──────────────┘    └─────────────┘
+                           │
+                           ├─────────────────┐
+                           │                 │
+                           ▼                 ▼
+                    ┌─────────────┐    ┌─────────────┐
+                    │ FTT Service │    │    Redis    │
+                    │(API/Booking)│    │  (Storage)  │
+                    └─────────────┘    └─────────────┘
 ```
 
-### 3. Direct Chat (Recommended)
-```bash
-python direct_chat.py
-```
-
-### 4. Main Application (with tools)
-```bash
-python main.py
-```
-
-## 🔌 Connection Details
-
-- **Host**: `http://192.168.68.121:11434`
-- **API Endpoint**: `/api/chat`
-- **Environment Variable**: `OLLAMA_HOST`
-
-## 🛠️ Troubleshooting
-
-### Connection Issues
-
-1. **Check if Ollama is running:**
-   ```bash
-   curl http://192.168.68.121:11434/api/tags
-   ```
-
-2. **Verify network connectivity:**
-   ```bash
-   ping 192.168.68.121
-   ```
-
-3. **Check firewall settings** on the target machine
-
-### Model Issues
-
-- Ensure the model you're trying to use is available
-- Check model names are correct (e.g., `llama3.1:latest` not `llama3.1`)
-
-## 📦 Dependencies
-
-- `ollama>=0.5.3` - Ollama Python client
-
-## 🔄 Development
-
-To add new dependencies:
-```bash
-uv add package-name
-```
-
-To update dependencies:
-```bash
-uv sync
-```
-
-## 📄 License
-
-This project is part of the FTT (Five Senses Technology) ecosystem.
+**Flow:**
+1. **UI** sends chat requests to **FTT Agent**
+2. **FTT Agent** processes requests using **Ollama** (LLM)
+3. **FTT Agent** integrates with **FTT Service** for API calls
+4. **FTT Agent** stores conversation history in **Redis**
+5. **FTT Service** handles token verification and facility booking
