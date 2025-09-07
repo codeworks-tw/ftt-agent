@@ -9,7 +9,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from chat import chat_router
+from api.chat import chat_router
+from api.transcribe import transcribe_router
 from config import ollama_config
 from conversation_storage import RedisConversationStorage, create_connection_pool
 
@@ -49,6 +50,7 @@ app.add_middleware(
 )
 
 app.include_router(chat_router)
+app.include_router(transcribe_router)
 
 # if __name__ == "__main__":
 #     uvicorn.run("main:app", host="127.0.0.1", port=8080, reload=False)
