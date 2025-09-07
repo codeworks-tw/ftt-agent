@@ -1,0 +1,41 @@
+services:
+  ftt-agent:
+    build: .
+    container_name: ftt-agent-app
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - REDIS_URL=redis://:Hg%40redis@host.docker.internal:6379
+      - OLLAMA_URL=http://192.168.68.121:11434
+      - MONGO_URI=mongodb://root:admin123@mongodb:27017/ftt_agent?authSource=admin
+      - WORKERS=4
+
+    depends_on:
+      - mongodb
+    networks:
+      - ftt-network
+
+  mongodb:
+    image: mongo:7.0
+    container_name: ftt-agent-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: admin123
+      MONGO_INITDB_DATABASE: ftt_agent
+    volumes:
+      - mongodb_data:/data/db
+      - ./mongo-init:/docker-entrypoint-initdb.d
+    networks:
+      - ftt-network
+
+volumes:
+  mongodb_data:
+    driver: local
+
+networks:
+  ftt-network:
+    driver: bridge

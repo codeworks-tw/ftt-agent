@@ -12,30 +12,30 @@ from fastapi.middleware.cors import CORSMiddleware
 from api.chat import chat_router
 from api.transcribe import transcribe_router
 from config import ollama_config
-from conversation_storage import RedisConversationStorage, create_connection_pool
+from storage.mongodb_storage import MongoDBConversationStorage, create_mongodb_client
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    global redis_connection_pool
+    global mongodb_client
 
     # --- Application starts ---
     if not ollama_config.test_connection():
         raise RuntimeError("Cannot connect to Ollama")
 
-    # Create Redis connection pool
-    redis_connection_pool = create_connection_pool()
-    redis_conversation_storage = RedisConversationStorage(redis_connection_pool)
+    # Create MongoDB client with connection pool
+    mongodb_client = create_mongodb_client()
+    mongodb_conversation_storage = MongoDBConversationStorage(mongodb_client)
 
-    if not await redis_conversation_storage.test_connection():
-        raise RuntimeError("Cannot connect to Redis")
+    if not await mongodb_conversation_storage.test_connection():
+        raise RuntimeError("Cannot connect to MongoDB")
 
     # --- Application runs ---
     yield
 
     # --- Application ends ---
-    if redis_connection_pool:
-        await redis_connection_pool.disconnect()
+    if mongodb_client:
+        mongodb_client.close()
 
 
 app = FastAPI(title="FTT Agent", lifespan=lifespan)

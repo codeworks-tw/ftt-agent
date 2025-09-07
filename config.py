@@ -8,7 +8,7 @@ class Config:
 
     # Redis Configuration
     REDIS_URL: str = os.getenv("REDIS_URL", "redis://:Hg@redis@localhost:6379")
-
+    MONGO_URI: str = os.getenv("MONGO_URI", "mongodb://root:admin123@localhost:27017/ftt_agent?authSource=admin")
     # Ollama Configuration
     OLLAMA_URL: str = os.getenv("OLLAMA_URL", "http://192.168.68.121:11434")
     OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "gpt-oss:20b")
@@ -41,10 +41,10 @@ class OllamaConfig:
 
             # Try to list models to test connection
             _ = self.client.list()
-            print(f"✅ Connected to Ollama at {self.host}")
+            print("✅ Connected to Ollama")
             return True
         except Exception as e:
-            print(f"❌ Failed to connect to Ollama at {self.host}: {e}")
+            print(f"❌ Failed to connect to Ollama: {e}")
             return False
 
     def get_available_models(self) -> list:

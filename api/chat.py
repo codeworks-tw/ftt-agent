@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
@@ -6,28 +7,32 @@ from fastapi.responses import StreamingResponse
 
 from api.depends import verify_auth
 from config import config, ollama_config
-from conversation_storage import RedisConversationStorage, get_redis_storage
-from models import ChatRequest, ConversationMessage
+from models import BaseConversationMessage, ChatRequest, ConversationMessage
 from prompts import SYSTEM_PROMPT
+from storage.mongodb_storage import MongoDBConversationStorage, get_mongodb_storage
 from tools.tools import tool_registry
 
 chat_router = APIRouter(prefix="/chat")
+
 
 @chat_router.post("/")
 async def chat(
     chat_request: ChatRequest,
     auth: dict[str, Any] = Depends(verify_auth),
-    conversation_storage: RedisConversationStorage = Depends(get_redis_storage),
+    conversation_storage: MongoDBConversationStorage = Depends(get_mongodb_storage),
 ):
     conversation_id = chat_request.conversation_id
-    messages: list[ConversationMessage] = [
-        ConversationMessage(
+    current_time = datetime.now()
+    messages: list[ConversationMessage | BaseConversationMessage] = [
+        BaseConversationMessage(
             role="system",
             content=SYSTEM_PROMPT,
+            timestamp=current_time,
         ),
-        ConversationMessage(
+        BaseConversationMessage(
             role="system",
             content=f"user_id(account_id): {auth.get('user_id')}",
+            timestamp=current_time,
         ),
     ]
 
@@ -41,12 +46,16 @@ async def chat(
         # Create new conversation
         if not conversation_id:
             conversation_id = str(uuid4())
-        await conversation_storage.create_conversation(conversation_id)
+        await conversation_storage.create_conversation(conversation_id, auth.get("user_id"))
 
     # Add user messages from request
     for msg in chat_request.messages:
+        # Ensure message has timestamp
+        if msg.timestamp is None:
+            msg.timestamp = datetime.now()
         messages.append(msg)
-        # Store user message in conversation history
+        # Store user message in conversation history (convert to BaseConversationMessage to exclude tool_calls)
+        
         await conversation_storage.add_message(conversation_id, msg)
 
     async def stream():
@@ -103,12 +112,14 @@ async def chat(
                         role="assistant",
                         content=full_response_content,
                         tool_calls=[tool_call_info],
+                        timestamp=datetime.now(),
                     )
 
                     # Create tool result message
-                    tool_message = ConversationMessage(
+                    tool_message = BaseConversationMessage(
                         role="tool",
                         content=f"function name: {tool_name}, function arguments: {tool_args}, function result: {str(tool_result)}",
+                        timestamp=datetime.now(),
                     )
 
                     # Append to current messages for Ollama
@@ -128,11 +139,12 @@ async def chat(
             else:
                 # No tool call - store assistant message
                 if full_response_content:
-                    assistant_message = ConversationMessage(
+                    assistant_message = BaseConversationMessage(
                         role="assistant",
                         content=full_response_content,
-                        tool_calls=None,
+                        timestamp=datetime.now(),
                     )
+                    
                     await conversation_storage.add_message(conversation_id, assistant_message)
 
         # Send conversation_id to client

@@ -24,7 +24,7 @@ class FTTAPIClient:
             auth_token (str, optional): Authentication token
         """
         self.base_url = base_url.rstrip("/")
-        self.auth_token = auth_token or os.getenv("FTT_AUTH_TOKEN")
+        self.auth_token = auth_token
         self.client = None
 
     async def _get_client(self) -> httpx.AsyncClient:
