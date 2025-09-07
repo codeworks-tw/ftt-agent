@@ -115,6 +115,34 @@ class FTTAPIClient:
             print(f"Request failed: {e}")
             raise
 
+    async def get_user_facility_bookings(self, start: str, end: str) -> Dict[str, Any]:
+        """
+        Get user facility bookings
+
+        Args:
+            start (str): The start date, format: YYYY-MM-DD
+            end (str): The end date, format: YYYY-MM-DD
+
+        Returns:
+            dict: User facility bookings data
+        """
+        endpoint = f"/publish/building/client/facility_account_bookings?start={start}&end={end}"
+
+        client = await self._get_client()
+        url = urljoin(self.base_url, endpoint)
+        headers = self._get_headers()
+
+        try:
+            response = await client.get(url=url, headers=headers)
+            response.raise_for_status()
+            return response.json() if response.content else {}
+        except httpx.HTTPStatusError as e:
+            print(f"HTTP error {e.response.status_code}: {e.response.text}")
+            raise
+        except Exception as e:
+            print(f"Request failed: {e}")
+            raise
+
     async def check_building_facility_dailybooking(self, building_id: str, facility_id: str, date: str) -> Dict[str, Any]:
         """
         Get daily bookings for a specific building facility on a specific date
