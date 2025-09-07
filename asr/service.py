@@ -79,8 +79,8 @@ class VolcEngineASRService:
             # Combine all transcription results
             final_transcription = " ".join(transcription_results).strip()
 
-            if not final_transcription:
-                raise Exception("No transcription result received")
+            # if not final_transcription:
+            # raise Exception("No transcription result received")
 
             match language:
                 case "zh-TW":
