@@ -1,12 +1,12 @@
 # FTT Agent
 
-A FastAPI-based AI agent that orchestrates user conversations with local LLMs (Ollama) and manages persistent chat history in Redis.
+A FastAPI-based AI agent that orchestrates user conversations with local LLMs (Ollama), manages persistent chat history in MongoDB, and provides speech-to-text transcription capabilities.
 
 ## Prerequisites
 
 - **Python 3.11+**
 - **Ollama** - Local LLM server
-- **Redis** - Database for conversation storage
+- **MongoDB** - Database for conversation storage
 - **uv** - Fast Python package installer and resolver
 
 ## Installation
@@ -21,17 +21,30 @@ pip install uv
 
 ## Setup
 
-1. **Ensure ollama and redis service are ready**
 
-2. **Clone and setup the project**
+1. **Clone and setup the project**
    ```bash
    cd ftt-agent
    
    # Install dependencies
    uv sync
+   ```
+2. **Ensure ollama and MongoDB services are ready**
+   ```
+   # Run mongodb
+   docker compose up mongodb -d
+
+   # Run ollma (TBD)
    
-   # Run the application
+   ```
+
+3. **Using Docker Compose (Recommended)**
+   ```bash
+   # Dev mode - run the application
    uv run uvicorn main:app --reload --host 127.0.0.1 --port 8080
+   
+   # Prod mode - build and run the application
+   docker-compose up -d --build
    ```
 
 ## Usage
@@ -41,10 +54,11 @@ pip install uv
 **Endpoint:** `POST /chat`
 
 **Headers:**
+```
 Authorization: Bearer <your-token>
 Content-Type: application/json
 Accept: text/event-stream
-
+```
 
 **Request Body:**
 ```json
@@ -62,25 +76,62 @@ Accept: text/event-stream
 **Response:** Server-Sent Events (SSE) stream with:
 - `conversation_id` - New or existing conversation ID
 - `message` - Assistant responses
-- `tool_call` - Function calls (if any)
 - `tool_result` - Function results
 - `done` - Stream completion
 
+### Speech-to-Text API
+
+**Endpoint:** `POST /transcribe`
+
+**Headers:**
+```
+Authorization: Bearer <your-token>
+Content-Type: multipart/form-data
+```
+
+**Request Body:**
+- `audio_file`: Audio file (multipart upload)
+- `language`: Language code (optional, defaults to "zh-TW")
+
+**Response:**
+```json
+{
+  "text": "Transcribed text",
+  "status": "success"
+}
+```
+
+**Supported Languages:**
+- `zh-TW` - Traditional Chinese
+- `zh-CN` - Simplified Chinese
+
 ## Docker
 
+### Single Container
 ```bash
 # Build and run
 docker build -t ftt-agent .
 docker run -p 8080:8080 ftt-agent
 ```
 
+
 ## Configuration
 
 Environment variables (optional):
-- `REDIS_URL` - Redis connection string
-- `OLLAMA_URL` - Ollama server url
-- `OLLAMA_MODEL` - LLM model name
-- `FTT_URL` - FTT service url for token verification and facility booking API integration
+- `MONGO_URI` - MongoDB connection string (default: `mongodb://root:admin123@localhost:27017/ftt_agent?authSource=admin`)
+- `OLLAMA_URL` - Ollama server URL (default: `http://192.168.68.121:11434`)
+- `OLLAMA_MODEL` - LLM model name (default: `gpt-oss:20b`)
+- `FTT_API_URL` - FTT service URL for token verification and facility booking API integration (default: `https://ftt-dev.codeworkstw.com`)
+- `PORT` - Application port (default: `8080`)
+
+### MongoDB Configuration
+Additional MongoDB connection pool settings:
+- `MONGO_MAX_POOL_SIZE` - Maximum connection pool size (default: `100`)
+- `MONGO_MIN_POOL_SIZE` - Minimum connection pool size (default: `10`)
+- `MONGO_MAX_IDLE_TIME_MS` - Maximum idle time for connections (default: `30000`)
+- `MONGO_SERVER_SELECTION_TIMEOUT_MS` - Server selection timeout (default: `5000`)
+- `MONGO_CONNECT_TIMEOUT_MS` - Connection timeout (default: `10000`)
+- `MONGO_SOCKET_TIMEOUT_MS` - Socket timeout (default: `20000`)
 
 ## Architecture
 
@@ -93,15 +144,15 @@ Environment variables (optional):
                            ├─────────────────┐
                            │                 │
                            ▼                 ▼
-                    ┌─────────────┐    ┌─────────────┐
-                    │ FTT Service │    │    Redis    │
-                    │(API/Booking)│    │  (Storage)  │
-                    └─────────────┘    └─────────────┘
+                    ┌─────────────┐    ┌───────────────┐
+                    │ FTT Service │    │    Mongodb    │
+                    │(API/Booking)│    │   (Storage)   │
+                    └─────────────┘    └───────────────┘
 ```
 
 **Flow:**
 1. **UI** sends chat requests to **FTT Agent**
 2. **FTT Agent** processes requests using **Ollama** (LLM)
 3. **FTT Agent** integrates with **FTT Service** for API calls
-4. **FTT Agent** stores conversation history in **Redis**
+4. **FTT Agent** stores conversation history in **Mongodb**
 5. **FTT Service** handles token verification and facility booking
