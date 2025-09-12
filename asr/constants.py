@@ -41,14 +41,13 @@ class CompressionType:
 
 # Configuration
 class Config:
-
     def __init__(self):
         # VolcEngine credentials
         self.auth = {
-            "app_key": "1628365798",
-            "access_key": "RhCt5asGu4nz15FkoNCU1dQoMv14F5O0"
-            # "app_key": "5857684552",
-            # "access_key": "Qs5W636EcVq_UJRBFMlSfqajbRXARMvU",
+            # "app_key": "1628365798",
+            # "access_key": "RhCt5asGu4nz15FkoNCU1dQoMv14F5O0"
+            "app_key": "5857684552",
+            "access_key": "Qs5W636EcVq_UJRBFMlSfqajbRXARMvU",
         }
 
     @property
@@ -62,11 +61,14 @@ class Config:
 
 # WebSocket URLs
 VOLCENGINE_URLS = {
-    "bigmodel": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel",
-    "bigmodel_async": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async",
-    "bigmodel_nostream": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream",
-    #  international version
-    # "bigmodel_nostream": "wss://voice.ap-southeast-1.bytepluses.com/api/v3/sauc/bigmodel_nostream"
+    # volcengine endpoints
+    # "bigmodel": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel",
+    # "bigmodel_async": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async",
+    # "bigmodel_nostream": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream",
+
+    #  byteplus endpoints
+    "bigmodel_nostream":
+    "wss://voice.ap-southeast-1.bytepluses.com/api/v3/sauc/bigmodel_nostream"
 }
 
 # Default configuration

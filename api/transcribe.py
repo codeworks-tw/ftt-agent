@@ -7,11 +7,14 @@ from fastapi.responses import JSONResponse
 from api.depends import verify_auth
 from asr.service import asr_service
 
+# enable this to see the logs in terminal
+# logging.basicConfig(level=logging.INFO)
+
 logger = logging.getLogger(__name__)
 
 transcribe_router = APIRouter(prefix="/transcribe")
 
-@transcribe_router.post("/")
+@transcribe_router.post("")
 async def transcribe(
         audio_file: UploadFile = File(...),
         language: str = "zh-TW",

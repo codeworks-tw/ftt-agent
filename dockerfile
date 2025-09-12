@@ -29,11 +29,12 @@ RUN useradd --create-home --shell /bin/bash app \
 USER app
 
 # Expose port
-EXPOSE 8080
+ENV PORT=8080
+EXPOSE $PORT
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8080/docs || exit 1
+    CMD curl -f http://localhost:$PORT/docs || exit 1
 
 ENV WORKERS=4
-CMD uv run uvicorn main:app --host 0.0.0.0 --port 8080 --workers $WORKERS
+CMD uv run uvicorn main:app --host 0.0.0.0 --port $PORT --workers $WORKERS

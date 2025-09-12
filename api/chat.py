@@ -15,7 +15,7 @@ from tools.tools import tool_registry
 chat_router = APIRouter(prefix="/chat")
 
 
-@chat_router.post("/")
+@chat_router.post("")
 async def chat(
     chat_request: ChatRequest,
     auth: dict[str, Any] = Depends(verify_auth),
