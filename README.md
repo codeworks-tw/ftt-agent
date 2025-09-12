@@ -9,25 +9,24 @@ A FastAPI-based AI agent that orchestrates user conversations with local LLMs (O
 - **MongoDB** - Database for conversation storage
 - **uv** - Fast Python package installer and resolver
 
-## Installation
-
-### Install uv
-
-
-```bash
-# Or using pip
-pip install uv
-```
-
 ## Setup
 
 
 1. **Clone and setup the project**
    ```bash
    cd ftt-agent
+ 
+   # install uv 
+   pip install uv
    
-   # Install dependencies
-   uv sync
+   # use venv (optional)
+   uv venv
+
+   # enter venv (optional)
+   source .venv/Scripts/activate
+
+   # install dependencies
+   uv sync --frozen
    ```
 2. **Ensure ollama and MongoDB services are ready**
    ```
