@@ -29,7 +29,7 @@ RUN useradd --create-home --shell /bin/bash app \
 USER app
 
 # Expose port
-ENV PORT=8080
+ENV PORT=8081
 EXPOSE $PORT
 
 # Health check
