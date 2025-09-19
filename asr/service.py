@@ -3,7 +3,9 @@ VolcEngine ASR Service
 High-level service for ASR transcription
 """
 
+import asyncio
 import logging
+from typing import AsyncGenerator
 
 import opencc
 
@@ -16,8 +18,7 @@ logger = logging.getLogger(__name__)
 class VolcEngineASRService:
     """VolcEngine ASR Service"""
 
-    def __init__(self, url: str = VOLCENGINE_URLS["bigmodel_nostream"], segment_duration: int = 200):
-        self.url = url
+    def __init__(self, segment_duration: int = 200):
         self.segment_duration = segment_duration
 
     async def transcribe(self, audio_data: bytes, language: str = "zh-TW") -> str:
@@ -36,10 +37,10 @@ class VolcEngineASRService:
         try:
             transcription_results = []
 
-            async with AsrWsClient(self.url, self.segment_duration) as client:
+            async with AsrWsClient(VOLCENGINE_URLS["bigmodel"], self.segment_duration) as client:
                 async for response in client.execute(audio_data):
                     # Debug logging
-                    logger.info(f"Response received: {response.to_dict()}")
+                    logger.warning(f"Response received: {response.to_dict()}")
 
                     # Check for errors first
                     if response.code != 0:
@@ -49,28 +50,10 @@ class VolcEngineASRService:
                     # Extract transcription text from response
                     if response.payload_msg:
                         logger.info(f"Payload message: {response.payload_msg}")
-
-                        # Try different possible response formats
                         if "result" in response.payload_msg:
-                            result = response.payload_msg["result"]
-                            if isinstance(result, str):
-                                transcription_results.append(result)
-                            elif isinstance(result, dict):
-                                if "text" in result:
-                                    transcription_results.append(result["text"])
-                                elif "transcript" in result:
-                                    transcription_results.append(result["transcript"])
-                        elif "text" in response.payload_msg:
-                            transcription_results.append(response.payload_msg["text"])
-                        elif "transcript" in response.payload_msg:
-                            transcription_results.append(response.payload_msg["transcript"])
-                        elif "utterances" in response.payload_msg:
-                            # Handle utterances format
-                            utterances = response.payload_msg["utterances"]
-                            if isinstance(utterances, list):
-                                for utterance in utterances:
-                                    if isinstance(utterance, dict) and "text" in utterance:
-                                        transcription_results.append(utterance["text"])
+                            msg_result = response.payload_msg["result"]
+                            if isinstance(msg_result, dict) and "text" in msg_result:
+                                transcription_results.append(msg_result["text"])
 
                     # Stop if this is the last package
                     if response.is_last_package:
@@ -93,6 +76,109 @@ class VolcEngineASRService:
         except Exception as e:
             logger.error(f"VolcEngine ASR transcription failed: {e}")
             raise Exception(f"Transcription failed: {str(e)}")
+
+    async def transcribe_stream(self, audio_chunks: AsyncGenerator[bytes, None], language: str = "zh-TW") -> AsyncGenerator[dict, None]:
+        """
+        Real-time transcribe audio chunks to text with SSE streaming
+
+        Args:
+            audio_chunks: Async generator yielding audio data chunks
+            language: Language code (zh-TW or zh-CN)
+
+        Yields:
+            dict: SSE-formatted transcription results
+        """
+        try:
+            # Use streaming URL for real-time processing
+            async with AsrWsClient(VOLCENGINE_URLS["bigmodel"], self.segment_duration, keep_alive_on_last_message=True) as client:
+                # Initialize connection
+                logger.debug("Creating transcribe_stream connection")
+                await client.create_connection()
+                await client.send_full_client_request()
+
+                # Start the queue processing task
+                queue_task = asyncio.create_task(self._process_audio_queue(client, audio_chunks))
+                
+                # Process responses from the queue
+                accumulated_text = ""
+                sequence_number = 0
+
+                async for response in client.start_audio_stream_queue():
+                    logger.debug(f"[OOO] Response from queue: {response.to_dict()}")
+                    
+                    # Check for errors
+                    if response.code != 0:
+                        error_msg = response.payload_msg.get("message", "Unknown error") if response.payload_msg else "Unknown error"
+                        yield {"event": "error", "data": f"ASR Error: {error_msg}", "id": sequence_number}
+                        return
+
+                    # Extract transcription text from response
+                    if response.payload_msg and "result" in response.payload_msg:
+                        result = response.payload_msg["result"]
+                        if isinstance(result, dict) and "text" in result:
+                            current_text = result["text"]
+
+                            # Apply language conversion if needed
+                            if current_text:
+                                if language == "zh-TW":
+                                    current_text = self.translate_chinese_to(language, current_text)
+                                elif language == "zh-CN":
+                                    current_text = self.translate_chinese_to(language, current_text)
+
+                            # Only yield if we have new text
+                            if current_text and current_text != accumulated_text:
+                                accumulated_text = current_text
+                                sequence_number += 1
+
+                                yield {
+                                    "event": "transcription",
+                                    "data": {
+                                        "text": current_text,
+                                        "is_final": response.is_last_package,
+                                        "sequence": sequence_number,
+                                        "timestamp": response.payload_msg.get("audio_info", {}).get("duration", 0),
+                                    },
+                                    "id": sequence_number,
+                                }
+
+                    # Check if this is the final package
+                    if response.is_last_package:
+                        yield {
+                            "event": "done",
+                            "data": {"final_text": accumulated_text, "total_sequence": sequence_number},
+                            "id": sequence_number + 1,
+                        }
+                        logger.debug("[OOO] Response is_last_package")
+                        break
+
+                # Wait for queue processing to complete
+                await queue_task
+                print("[OOO] Transcribe stream end")
+                
+        except Exception as e:
+            print(e)
+            logger.error(f"Streaming transcription failed: {e}")
+            yield {"event": "error", "data": f"Transcription failed: {str(e)}", "id": 0}
+
+    async def _process_audio_queue(self, client: AsrWsClient, audio_chunks: AsyncGenerator[bytes, None]) -> None:
+        """Process audio chunks and add them to the client's queue"""
+        try:
+            async for audio_chunk in audio_chunks:
+                logger.debug(f"[OOO] Audio chunk received: {len(audio_chunk)} bytes")
+                if not audio_chunk:
+                    continue
+                
+                # Add chunk to queue (not the last one yet)
+                await client.add_audio_chunk(audio_chunk, is_last=False)
+            
+            # Signal end of stream
+            logger.debug("[OOO] All audio chunks processed, signaling end of stream")
+            await client.add_audio_chunk(b"", is_last=True)
+            
+        except Exception as e:
+            logger.error(f"Error processing audio queue: {e}")
+            # Signal error by adding empty chunk with is_last=True
+            await client.add_audio_chunk(b"", is_last=True)
 
     def translate_chinese_to(self, language: str, transcription: str) -> str:
         """Translate transcription to Traditional Chinese (zh-TW)"""

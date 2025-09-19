@@ -80,6 +80,7 @@ Accept: text/event-stream
 
 ### Speech-to-Text API
 
+#### Standard Transcription
 **Endpoint:** `POST /transcribe`
 
 **Headers:**
@@ -97,6 +98,64 @@ Content-Type: multipart/form-data
 {
   "text": "Transcribed text",
   "status": "success"
+}
+```
+
+#### Streaming Transcription (SSE)
+**Endpoint:** `POST /transcribe/stream`
+
+**Headers:**
+```
+Authorization: Bearer <your-token>
+Content-Type: multipart/form-data
+Accept: text/event-stream
+```
+
+**Request Body:**
+- `audio_file`: Audio file (multipart upload)
+- `language`: Language code (optional, defaults to "zh-TW")
+
+**Response:** Server-Sent Events (SSE) stream with:
+- `event: transcription` - Real-time transcription results
+- `event: done` - Stream completion
+- `event: error` - Error messages
+
+**Example SSE Response:**
+```
+event: transcription
+data: {"text": "你好", "is_final": false, "sequence": 1, "timestamp": 1000}
+id: 1
+
+event: transcription
+data: {"text": "你好吗", "is_final": true, "sequence": 2, "timestamp": 2000}
+id: 2
+
+event: done
+data: {"final_text": "你好吗", "total_sequence": 2}
+id: 3
+```
+
+#### Real-time WebSocket Transcription
+**Endpoint:** `WS /transcribe/ws?language=zh-TW`
+
+**Connection:** WebSocket connection
+
+**Send:** audio chunks in PCM format or JSON control messages
+```json
+{"type": "stop"}  // Stop transcription
+```
+
+**Receive:** JSON transcription results
+```json
+{
+  "event": "transcription",
+  "data": {
+    "text": "你好",
+    "is_final": false,
+    "sequence": 1,
+    "timestamp": 1000
+  },
+  "id": 1
 }
 ```
 

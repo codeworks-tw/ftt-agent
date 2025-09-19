@@ -67,8 +67,8 @@ VOLCENGINE_URLS = {
     # "bigmodel_nostream": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream",
 
     #  byteplus endpoints
-    "bigmodel_nostream":
-    "wss://voice.ap-southeast-1.bytepluses.com/api/v3/sauc/bigmodel_nostream"
+    "bigmodel_nostream": "wss://voice.ap-southeast-1.bytepluses.com/api/v3/sauc/bigmodel_nostream",
+    "bigmodel": "wss://voice.ap-southeast-1.bytepluses.com/api/v3/sauc/bigmodel"
 }
 
 # Default configuration

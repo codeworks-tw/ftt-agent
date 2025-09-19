@@ -44,11 +44,7 @@ class MongoDBConversationStorage(ConversationStorageBase):
                 started_at = datetime.now()
 
             # Create initial system message
-            system_message = BaseConversationMessage(
-                role="system",
-                content="Conversation started",
-                timestamp=started_at
-            )
+            system_message = BaseConversationMessage(role="system", content="Conversation started", timestamp=started_at)
 
             conversation_doc = {
                 "conversation_id": conversation_id,
@@ -188,7 +184,6 @@ class MongoDBConversationStorage(ConversationStorageBase):
 def create_mongodb_client() -> AsyncIOMotorClient:
     """Create MongoDB client with connection pool from environment variables"""
     mongo_uri = config.MONGO_URI
-    
     # Connection pool configuration
     max_pool_size = int(os.getenv("MONGO_MAX_POOL_SIZE", "100"))
     min_pool_size = int(os.getenv("MONGO_MIN_POOL_SIZE", "10"))

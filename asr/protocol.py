@@ -77,7 +77,8 @@ class RequestBuilder:
         payload = {
             "user": {"uid": "demo_uid"},
             "audio": {
-                "format": "wav",
+                # "format": "wav",
+                "format": "pcm",
                 "codec": "raw",
                 "rate": 16000,
                 "bits": 16,

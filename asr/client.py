@@ -5,6 +5,7 @@ Main client implementation for ASR processing
 
 import asyncio
 import logging
+from collections import deque
 from typing import AsyncGenerator, List
 
 import aiohttp
@@ -16,16 +17,20 @@ from .utils import CommonUtils
 logger = logging.getLogger(__name__)
 
 
-
 class AsrWsClient:
     """VolcEngine ASR WebSocket Client"""
 
-    def __init__(self, url: str = VOLCENGINE_URLS["bigmodel_nostream"], segment_duration: int = 200):
+    def __init__(
+        self, url: str = VOLCENGINE_URLS["bigmodel_nostream"], segment_duration: int = 200, keep_alive_on_last_message: bool = False
+    ):
         self.seq = 1
         self.url = url
         self.segment_duration = segment_duration
         self.conn = None
         self.session = None
+        self.keep_alive_on_last_message = keep_alive_on_last_message
+        self.audio_queue = deque()
+        self.queue_processing = False
 
     async def __aenter__(self):
         self.session = aiohttp.ClientSession()
@@ -41,7 +46,7 @@ class AsrWsClient:
         """Read and process audio data"""
         try:
             logger.info(f"Processing audio data: {len(audio_data)} bytes")
-            if not CommonUtils.judge_wav(audio_data):
+            if format == "wav" and not CommonUtils.judge_wav(audio_data):
                 logger.info("Converting audio to WAV format...")
                 audio_data = CommonUtils.convert_wav_with_path(audio_data, DEFAULT_SAMPLE_RATE)
             else:
@@ -63,14 +68,29 @@ class AsrWsClient:
             logger.error(f"Failed to calculate segment size: {e}")
             raise
 
+    def get_pcm_segment_size(self, channels: int = 1, sample_width: int = 2, frame_rate: int = 16000) -> int:
+        """
+        Calculate segment size (in bytes) for raw PCM audio based on segment duration (ms)
+
+        :param pcm_bytes: raw PCM data
+        :param channels: number of channels (default 1)
+        :param sample_width: bytes per sample (default 2 for 16-bit PCM)
+        :param frame_rate: sample rate in Hz (default 16000)
+        :return: number of bytes per segment
+        """
+        try:
+            bytes_per_sec = channels * sample_width * frame_rate
+            segment_size = bytes_per_sec * self.segment_duration // 1000
+            return segment_size
+        except Exception as e:
+            logger.error(f"Failed to calculate PCM segment size: {e}")
+            raise
+
     async def create_connection(self) -> None:
         """Create WebSocket connection"""
         headers = RequestBuilder.new_auth_headers()
         try:
-            self.conn = await self.session.ws_connect(
-                self.url,
-                headers=headers
-            )
+            self.conn = await self.session.ws_connect(self.url, headers=headers)
             logger.info(f"Connected to {self.url}")
         except Exception as e:
             logger.error(f"Failed to connect to WebSocket: {e}")
@@ -82,7 +102,7 @@ class AsrWsClient:
         self.seq += 1
         try:
             await self.conn.send_bytes(request)
-            logger.info(f"Sent full client request with seq: {self.seq-1}")
+            logger.info(f"Sent full client request with seq: {self.seq - 1}")
 
             msg = await self.conn.receive()
             if msg.type == aiohttp.WSMsgType.BINARY:
@@ -100,12 +120,8 @@ class AsrWsClient:
         total_segments = len(audio_segments)
 
         for i, segment in enumerate(audio_segments):
-            is_last = (i == total_segments - 1)
-            request = RequestBuilder.new_audio_only_request(
-                self.seq,
-                segment,
-                is_last=is_last
-            )
+            is_last = i == total_segments - 1
+            request = RequestBuilder.new_audio_only_request(self.seq, segment, is_last=is_last)
             await self.conn.send_bytes(request)
             logger.info(f"Sent audio segment with seq: {self.seq} (last: {is_last})")
 
@@ -127,8 +143,9 @@ class AsrWsClient:
                     yield response
 
                     if response.is_last_package or response.code != 0:
-                        logger.info("Stopping message reception - last package or error")
-                        break
+                        if not self.keep_alive_on_last_message:
+                            logger.info("Stopping message reception - last package or error")
+                            break
                 elif msg.type == aiohttp.WSMsgType.ERROR:
                     logger.error(f"WebSocket error: {msg.data}")
                     break
@@ -143,17 +160,81 @@ class AsrWsClient:
 
     async def start_audio_stream(self, segment_size: int, content: bytes) -> AsyncGenerator[AsrResponse, None]:
         """Start audio streaming and return responses"""
-        async def sender():
-            async for _ in self.send_messages(segment_size, content):
-                pass
-
-        # Start sending and receiving tasks
-        sender_task = asyncio.create_task(sender())
-
         try:
+            async def sender():
+                async for _ in self.send_messages(segment_size, content):
+                    pass
+
+            # Start sending and receiving tasks
+            sender_task = asyncio.create_task(sender())
+
             async for response in self.recv_messages():
                 yield response
+        except Exception as e:
+            logger.error(f"Error in start_audio_stream: {e}")
+            raise
         finally:
+            sender_task.cancel()
+            try:
+                await sender_task
+            except asyncio.CancelledError:
+                pass
+
+    async def add_audio_chunk(self, audio_chunk: bytes, is_last: bool = False) -> None:
+        """Add audio chunk to the processing queue"""
+        self.audio_queue.append((audio_chunk, is_last))
+        logger.debug(f"Added audio chunk to queue: {len(audio_chunk)} bytes, is_last: {is_last}")
+
+    async def start_audio_stream_queue(self) -> AsyncGenerator[AsrResponse, None]:
+        """Process audio chunks from queue and return responses"""
+        if self.queue_processing:
+            logger.warning("Queue processing already started")
+            return
+
+        self.queue_processing = True
+        
+        try:
+            async def sender():
+                while self.audio_queue or self.queue_processing:
+                    if not self.audio_queue:
+                        await asyncio.sleep(0.01)  # Small delay to prevent busy waiting
+                        continue
+                    
+                    audio_chunk, is_last = self.audio_queue.popleft()
+                    segment_size = self.get_pcm_segment_size()
+                    
+                    # Split audio into segments and send
+                    audio_segments = self.split_audio(audio_chunk, segment_size)
+                    total_segments = len(audio_segments)
+                    
+                    for i, segment in enumerate(audio_segments):
+                        segment_is_last = is_last and (i == total_segments - 1)
+                        request = RequestBuilder.new_audio_only_request(self.seq, segment, is_last=segment_is_last)
+                        await self.conn.send_bytes(request)
+                        logger.debug(f"Sent audio segment with seq: {self.seq} (last: {segment_is_last})")
+                        
+                        if not segment_is_last:
+                            self.seq += 1
+                        
+                        await asyncio.sleep(self.segment_duration / 1000)
+                    
+                    # If this was the last chunk, stop processing
+                    if is_last:
+                        logger.debug("Last audio chunk processed, stopping sender")
+                        break
+
+            # Start sending task
+            sender_task = asyncio.create_task(sender())
+
+            # Receive responses
+            async for response in self.recv_messages():
+                yield response
+                
+        except Exception as e:
+            logger.error(f"Error in start_audio_stream_queue: {e}")
+            raise
+        finally:
+            self.queue_processing = False
             sender_task.cancel()
             try:
                 await sender_task

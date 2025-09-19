@@ -3,10 +3,10 @@
 Conversation handler for managing Ollama conversations with tool calling
 """
 
+
 from contextlib import asynccontextmanager
 
-# import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.chat import chat_router
@@ -52,5 +52,19 @@ app.add_middleware(
 app.include_router(chat_router)
 app.include_router(transcribe_router)
 
+
+# class ProactorServer(uvicorn.Server):
+#     def run(self, sockets=None):
+#         if sys.platform == "win32":
+#             asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+#         asyncio.run(self.serve(sockets=sockets))
+
+
 # if __name__ == "__main__":
+#     port = 8080
+#     host = "127.0.0.1"
+#     config = uvicorn.Config("main:app", host=host, port=port, reload=False)
+#     server = ProactorServer(config=config)
+#     server.run()
+    # uvicorn.run("main:app", host=host, port=port, reload=False)
 #     uvicorn.run("main:app", host="127.0.0.1", port=8080, reload=False)
