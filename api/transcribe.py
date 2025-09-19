@@ -10,7 +10,7 @@ from api.depends import verify_auth
 from asr.service import asr_service
 
 # enable this to see the logs in terminal
-logging.basicConfig(level=logging.DEBUG)
+# logging.basicConfig(level=logging.DEBUG)
 logger = logging.getLogger(__name__)
 
 transcribe_router = APIRouter(prefix="/transcribe")
