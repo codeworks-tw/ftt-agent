@@ -1,6 +1,7 @@
 services:
   ftt-agent:
-    container_name: dockermeso/ftt-agent:0.5
+    image: dockermeso/ftt-agent:0.5
+    container_name: ftt-agent-app
     restart: unless-stopped
     ports:
       - "8081:8081"
